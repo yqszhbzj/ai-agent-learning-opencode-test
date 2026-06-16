@@ -14,7 +14,6 @@ import {
   untrack,
   useContext,
 } from "solid-js"
-import { Dynamic } from "solid-js/web"
 import path from "node:path"
 import { mkdir, writeFile } from "node:fs/promises"
 import { useRoute, useRouteData } from "../../context/route"
@@ -68,7 +67,7 @@ import { PermissionPrompt } from "./permission"
 import { QuestionPrompt } from "./question"
 import { DialogExportOptions } from "../../ui/dialog-export-options"
 import * as Model from "../../util/model"
-import { formatTranscript } from "../../util/transcript"
+import { formatPreviewPart, formatTranscript, type PreviewPart } from "../../util/transcript"
 import { sessionEpilogue } from "../../util/presentation"
 import { setPreLayoutSiblingMargin } from "../../util/layout"
 import { useTuiConfig } from "../../config"
@@ -92,6 +91,8 @@ const GO_UPSELL_WINDOW = 86_400_000 // 24 hrs
 const GO_UPSELL_PROVIDERS = new Set(["opencode", "opencode-go"])
 
 type RetryAction = Extract<SessionStatus, { type: "retry" }>["action"]
+
+type MessagePart = Part | PreviewPart
 
 function goUpsellKeys(action: RetryAction) {
   if (!action) return
@@ -1464,7 +1465,15 @@ function UserMessage(props: {
   )
 }
 
-function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; last: boolean }) {
+function AssistantPart(props: { message: AssistantMessage; part: MessagePart; last: boolean }) {
+  if (props.part.type === "text") return <TextPart last={props.last} part={props.part} message={props.message} />
+  if (props.part.type === "tool") return <ToolPart last={props.last} part={props.part} message={props.message} />
+  if (props.part.type === "reasoning") return <ReasoningPart last={props.last} part={props.part} message={props.message} />
+  if (props.part.type === "preview") return <PreviewPartView last={props.last} part={props.part} message={props.message} />
+  return undefined
+}
+
+function AssistantMessage(props: { message: AssistantMessage; parts: MessagePart[]; last: boolean }) {
   const ctx = use()
   const local = useLocal()
   const { theme } = useTheme()
@@ -1490,19 +1499,7 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
   return (
     <>
       <For each={props.parts}>
-        {(part, index) => {
-          const component = createMemo(() => PART_MAPPING[part.type as keyof typeof PART_MAPPING])
-          return (
-            <Show when={component()}>
-              <Dynamic
-                last={index() === props.parts.length - 1}
-                component={component()}
-                part={part as any}
-                message={props.message}
-              />
-            </Show>
-          )
-        }}
+        {(part, index) => <AssistantPart last={index() === props.parts.length - 1} part={part} message={props.message} />}
       </For>
       <Show when={props.parts.some((x) => x.type === "tool" && x.tool === "task")}>
         <box paddingTop={1} paddingLeft={3}>
@@ -1568,12 +1565,6 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
       </Switch>
     </>
   )
-}
-
-const PART_MAPPING = {
-  text: TextPart,
-  tool: ToolPart,
-  reasoning: ReasoningPart,
 }
 
 const INLINE_TOOL_ICON_WIDTH = 2
@@ -1703,6 +1694,28 @@ function TextPart(props: { last: boolean; part: TextPart; message: AssistantMess
         />
       </box>
     </Show>
+  )
+}
+
+function PreviewPartView(props: { last: boolean; part: PreviewPart; message: AssistantMessage }) {
+  const { theme } = useTheme()
+  const failed = () => props.part.status === "build_failed" || props.part.status === "preview_failed" || props.part.status === "needs_config"
+  const active = () => props.part.status === "detecting" || props.part.status === "building" || props.part.status === "starting"
+
+  return (
+    <InlineToolRow
+      id={`preview-inline-${props.part.messageID}-${props.part.id}`}
+      icon="◉"
+      color={failed() ? theme.error : active() ? theme.text : theme.textMuted}
+      complete={!active()}
+      pending="Auto Preview"
+      spinner={active()}
+    >
+      <text>
+        <span>Auto Preview: </span>
+        <span>{formatPreviewPart(props.part)}</span>
+      </text>
+    </InlineToolRow>
   )
 }
 

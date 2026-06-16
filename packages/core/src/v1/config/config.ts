@@ -65,6 +65,27 @@ export const Info = Schema.Struct({
     description:
       "Automatically update to the latest version. Set to true to auto-update, false to disable, or 'notify' to show update notifications",
   }),
+  auto_preview: Schema.optional(
+    Schema.Struct({
+      enabled: Schema.optional(Schema.Boolean).annotate({
+        description: "Enable automatic build and preview after assistant code changes. Defaults to true.",
+      }),
+      root: Schema.optional(Schema.String).annotate({
+        description: "Project root to build and preview, relative to the workspace root when not absolute.",
+      }),
+      build: Schema.optional(Schema.String).annotate({
+        description: "Explicit build command for auto preview, for example bun run build.",
+      }),
+      preview: Schema.optional(Schema.String).annotate({
+        description: "Explicit preview command for auto preview, for example bun run preview.",
+      }),
+      url: Schema.optional(Schema.String).annotate({
+        description: "Preview URL to embed when it cannot be inferred from process output.",
+      }),
+    }),
+  ).annotate({
+    description: "Automatically build and preview supported projects after assistant code changes",
+  }),
   disabled_providers: Schema.optional(Schema.mutable(Schema.Array(Schema.String))).annotate({
     description: "Disable providers that are loaded automatically",
   }),

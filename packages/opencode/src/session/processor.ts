@@ -2,9 +2,10 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { Image } from "@/image/image"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
-import { Cause, Deferred, Effect, Exit, Layer, Context, Scope, Schema } from "effect"
+import { Cause, Deferred, Effect, Exit, Layer, Context, Scope, Schema, Option } from "effect"
 import * as Stream from "effect/Stream"
 import { Agent } from "@/agent/agent"
+import { AutoPreview } from "@/auto-preview/manager"
 import { Config } from "@/config/config"
 import { Permission } from "@/permission"
 import { Plugin } from "@/plugin"
@@ -83,6 +84,7 @@ interface ProcessorContext extends Input {
   currentTextID: string | undefined
   reasoningMap: Record<string, SessionV1.ReasoningPart>
   v2AssistantMessageID: SessionMessage.ID | undefined
+  changedFiles: Set<string>
 }
 
 type StreamEvent = LLMEvent
@@ -106,6 +108,7 @@ export const layer = Layer.effect(
     const events = yield* EventV2Bridge.Service
     const flags = yield* RuntimeFlags.Service
     const database = yield* Database.Service
+    const autoPreview = Option.getOrUndefined(yield* Effect.serviceOption(AutoPreview.Service))
 
     const create = Effect.fn("SessionProcessor.create")(function* (input: Input) {
       // Pre-capture snapshot before the LLM stream starts. The AI SDK
@@ -125,6 +128,7 @@ export const layer = Layer.effect(
         currentTextID: undefined,
         reasoningMap: {},
         v2AssistantMessageID: undefined,
+        changedFiles: new Set(),
       }
       const mirrorAssistant = flags.experimentalEventSystem && !input.assistantMessage.summary
       let aborted = false
@@ -184,6 +188,11 @@ export const layer = Layer.effect(
         return { call, part }
       })
 
+      const updateSessionPart = (part: SessionV1.Part) => {
+        if (part.type === "tool" && part.state.status === "completed") addChangedFilesFromToolMetadata(part.state.metadata)
+        return session.updatePart(part)
+      }
+
       const updateToolCall = Effect.fn("SessionProcessor.updateToolCall")(function* (
         toolCallID: string,
         update: (part: SessionV1.ToolPart) => SessionV1.ToolPart,
@@ -211,7 +220,7 @@ export const layer = Layer.effect(
       ) {
         const match = yield* readToolCall(toolCallID)
         if (!match || match.part.state.status !== "running") return
-        yield* session.updatePart({
+        yield* updateSessionPart({
           ...match.part,
           state: {
             status: "completed",
@@ -264,6 +273,24 @@ export const layer = Layer.effect(
         yield* session.updatePart(ctx.reasoningMap[reasoningID])
         delete ctx.reasoningMap[reasoningID]
       })
+
+      const addChangedFilesFromToolMetadata = (metadata: Record<string, any> | undefined) => {
+        if (!metadata) return
+        if (typeof metadata.filepath === "string") ctx.changedFiles.add(metadata.filepath)
+        if (Array.isArray(metadata.files)) {
+          for (const file of metadata.files) {
+            if (typeof file === "string") {
+              ctx.changedFiles.add(file)
+              continue
+            }
+            if (!isRecord(file)) continue
+            const target = typeof file.movePath === "string" ? file.movePath : file.filePath
+            if (typeof target === "string") ctx.changedFiles.add(target)
+          }
+        }
+        const filediff = metadata.filediff
+        if (isRecord(filediff) && typeof filediff.file === "string") ctx.changedFiles.add(filediff.file)
+      }
 
       const flushV2Fragments = Effect.fn("SessionProcessor.flushV2Fragments")(function* () {
         if (!mirrorAssistant) return
@@ -591,6 +618,7 @@ export const layer = Layer.effect(
                   : `${rawOutput.output}\n\n[${omitted} image${omitted === 1 ? "" : "s"} omitted: could not be resized below the image size limit.]`,
               attachments: attachments.length ? attachments : undefined,
             }
+            addChangedFilesFromToolMetadata(output.metadata)
             // TODO(v2): Temporary dual-write while migrating session messages to v2 events.
             if (mirrorAssistant) {
               const assistantMessageID = yield* requireV2AssistantMessage(toolCall?.call)
@@ -730,6 +758,7 @@ export const layer = Layer.effect(
             if (ctx.snapshot) {
               const patch = yield* snapshot.patch(ctx.snapshot)
               if (patch.files.length) {
+                patch.files.forEach((file) => ctx.changedFiles.add(file))
                 yield* session.updatePart({
                   id: PartID.ascending(),
                   messageID: ctx.assistantMessage.id,
@@ -847,6 +876,7 @@ export const layer = Layer.effect(
         if (ctx.snapshot) {
           const patch = yield* snapshot.patch(ctx.snapshot)
           if (patch.files.length) {
+            patch.files.forEach((file) => ctx.changedFiles.add(file))
             yield* session.updatePart({
               id: PartID.ascending(),
               messageID: ctx.assistantMessage.id,
@@ -912,6 +942,22 @@ export const layer = Layer.effect(
         ctx.toolcalls = {}
         ctx.assistantMessage.time.completed = Date.now()
         yield* session.updateMessage(ctx.assistantMessage)
+        const changedFiles = [...ctx.changedFiles]
+        ctx.changedFiles.clear()
+        if (autoPreview && !ctx.assistantMessage.summary && !ctx.assistantMessage.error && !aborted && changedFiles.length > 0) {
+          yield* autoPreview
+            .start({
+              workspaceRoot: ctx.assistantMessage.path.root,
+              messageID: ctx.assistantMessage.id,
+              sessionID: ctx.sessionID,
+              changedFiles,
+              action: "auto",
+            })
+            .pipe(
+              Effect.catchCause((cause) => Effect.logError("auto-preview start failed", { cause: Cause.pretty(cause) })),
+              Effect.forkIn(scope),
+            )
+        }
       })
 
       const halt = Effect.fn("SessionProcessor.halt")(function* (e: unknown) {
@@ -964,6 +1010,7 @@ export const layer = Layer.effect(
         })
         ctx.needsCompaction = false
         ctx.shouldBreak = (yield* config.get()).experimental?.continue_loop_on_deny !== true
+        ctx.changedFiles.clear()
 
         return yield* Effect.gen(function* () {
           yield* Effect.gen(function* () {
@@ -1051,6 +1098,7 @@ export const defaultLayer = Layer.suspend(() =>
   layer.pipe(
     Layer.provide(Session.defaultLayer),
     Layer.provide(Snapshot.defaultLayer),
+    Layer.provide(AutoPreview.defaultLayer),
     Layer.provide(Agent.defaultLayer),
     Layer.provide(LLM.defaultLayer),
     Layer.provide(Permission.defaultLayer),
@@ -1069,6 +1117,7 @@ export const node = LayerNode.make(layer, [
   Session.node,
   Config.node,
   Snapshot.node,
+  AutoPreview.node,
   Agent.node,
   LLM.node,
   Permission.node,

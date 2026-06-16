@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { formatAssistantHeader, formatMessage, formatPart, formatTranscript } from "../../src/util/transcript"
+import { formatAssistantHeader, formatMessage, formatPart, formatTranscript, type PreviewPart } from "../../src/util/transcript"
 import type { AssistantMessage, Part, Provider, UserMessage } from "@opencode-ai/sdk/v2"
 
 const providers: Provider[] = [
@@ -251,6 +251,72 @@ describe("transcript", () => {
       const result = formatPart(part, options)
       expect(result).toContain("**Error:**")
       expect(result).toContain("Command failed")
+    })
+
+    test("formats ready preview part", () => {
+      const part = {
+        id: "part_1",
+        sessionID: "ses_123",
+        messageID: "msg_123",
+        type: "preview",
+        status: "ready",
+        target: "web",
+      } satisfies PreviewPart
+      const result = formatPart(part, options)
+      expect(result).toBe("**Auto Preview:** Build passed · Preview ready in Web UI\n\n")
+    })
+
+    test("formats failed preview build with nested exit code and message", () => {
+      const part = {
+        id: "part_1",
+        sessionID: "ses_123",
+        messageID: "msg_123",
+        type: "preview",
+        status: "build_failed",
+        error: { message: "Build command failed", exitCode: 2 },
+      } satisfies PreviewPart
+      const result = formatPart(part, options)
+      expect(result).toBe("**Auto Preview:** Build failed · exit code 2 · Build command failed\n\n")
+    })
+
+    test("formats failed preview startup with nested error message", () => {
+      const part = {
+        id: "part_1",
+        sessionID: "ses_123",
+        messageID: "msg_123",
+        type: "preview",
+        status: "preview_failed",
+        error: { message: "Port 3000 did not become ready" },
+      } satisfies PreviewPart
+      const result = formatPart(part, options)
+      expect(result).toBe("**Auto Preview:** Preview failed · Port 3000 did not become ready\n\n")
+    })
+
+    test("formats preview needing config with nested error before project root", () => {
+      const part = {
+        id: "part_1",
+        sessionID: "ses_123",
+        messageID: "msg_123",
+        type: "preview",
+        status: "needs_config",
+        projectRoot: "/Users/example/app",
+        error: { message: "No preview config found" },
+      } satisfies PreviewPart
+      const result = formatPart(part, options)
+      expect(result).toBe("**Auto Preview:** Needs configuration · No preview config found\n\n")
+    })
+
+    test("formats preview needing config with project root fallback", () => {
+      const part = {
+        id: "part_1",
+        sessionID: "ses_123",
+        messageID: "msg_123",
+        type: "preview",
+        status: "needs_config",
+        projectRoot: "/Users/example/app",
+      } satisfies PreviewPart
+      const result = formatPart(part, options)
+      expect(result).toBe("**Auto Preview:** Needs configuration · /Users/example/app\n\n")
     })
   })
 

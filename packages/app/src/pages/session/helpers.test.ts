@@ -187,4 +187,48 @@ describe("createSessionTabs", () => {
       dispose()
     })
   })
+
+  test("supports preview as a virtual tab when a ready preview exists", () => {
+    createRoot((dispose) => {
+      const [state] = createStore({
+        active: "preview" as string | undefined,
+        all: ["preview", "file://src/a.ts"],
+      })
+      const tabs = createMemo(() => ({ active: () => state.active, all: () => state.all }))
+      const result = createSessionTabs({
+        tabs,
+        pathFromTab: (tab) => (tab.startsWith("file://") ? tab.slice("file://".length) : undefined),
+        normalizeTab: (tab) => (tab.startsWith("file://") ? `norm:${tab.slice("file://".length)}` : tab),
+        preview: () => true,
+        hasPreview: () => true,
+      })
+
+      expect(result.activeTab()).toBe("preview")
+      expect(result.openedTabs()).toEqual(["norm:src/a.ts"])
+      expect(result.activeFileTab()).toBeUndefined()
+      expect(result.closableTab()).toBeUndefined()
+      dispose()
+    })
+  })
+
+  test("falls back from preview when no ready preview exists", () => {
+    createRoot((dispose) => {
+      const [state] = createStore({
+        active: "preview" as string | undefined,
+        all: ["preview", "file://src/a.ts"],
+      })
+      const tabs = createMemo(() => ({ active: () => state.active, all: () => state.all }))
+      const result = createSessionTabs({
+        tabs,
+        pathFromTab: (tab) => (tab.startsWith("file://") ? tab.slice("file://".length) : undefined),
+        normalizeTab: (tab) => (tab.startsWith("file://") ? `norm:${tab.slice("file://".length)}` : tab),
+        preview: () => true,
+        hasPreview: () => false,
+      })
+
+      expect(result.activeTab()).toBe("norm:src/a.ts")
+      expect(result.openedTabs()).toEqual(["norm:src/a.ts"])
+      dispose()
+    })
+  })
 })

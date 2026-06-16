@@ -102,6 +102,8 @@ export const SessionPaths = {
   deleteMessage: `${root}/:sessionID/message/:messageID`,
   deletePart: `${root}/:sessionID/message/:messageID/part/:partID`,
   updatePart: `${root}/:sessionID/message/:messageID/part/:partID`,
+  rebuildPreviewPart: `${root}/:sessionID/message/:messageID/part/:partID/preview/rebuild`,
+  restartPreviewPart: `${root}/:sessionID/message/:messageID/part/:partID/preview/restart`,
 } as const
 
 export const SessionApi = HttpApi.make("session")
@@ -440,6 +442,28 @@ export const SessionApi = HttpApi.make("session")
           OpenApi.annotations({
             identifier: "part.update",
             description: "Update a part in a message.",
+          }),
+        ),
+        HttpApiEndpoint.post("rebuildPreviewPart", SessionPaths.rebuildPreviewPart, {
+          params: { sessionID: SessionID, messageID: MessageID, partID: PartID },
+          query: WorkspaceRoutingQuery,
+          success: described(HttpApiSchema.NoContent, "Preview rebuild accepted"),
+          error: [HttpApiError.BadRequest, ApiNotFoundError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "part.preview.rebuild",
+            description: "Rebuild a preview part.",
+          }),
+        ),
+        HttpApiEndpoint.post("restartPreviewPart", SessionPaths.restartPreviewPart, {
+          params: { sessionID: SessionID, messageID: MessageID, partID: PartID },
+          query: WorkspaceRoutingQuery,
+          success: described(HttpApiSchema.NoContent, "Preview restart accepted"),
+          error: [HttpApiError.BadRequest, ApiNotFoundError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "part.preview.restart",
+            description: "Restart a preview part.",
           }),
         ),
       )

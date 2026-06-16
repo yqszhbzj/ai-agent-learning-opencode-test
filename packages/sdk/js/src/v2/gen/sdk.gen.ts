@@ -114,6 +114,10 @@ import type {
   Part as Part2,
   PartDeleteErrors,
   PartDeleteResponses,
+  PartPreviewRebuildErrors,
+  PartPreviewRebuildResponses,
+  PartPreviewRestartErrors,
+  PartPreviewRestartResponses,
   PartUpdateErrors,
   PartUpdateResponses,
   PathGetErrors,
@@ -4251,6 +4255,76 @@ export class Session2 extends HeyApiClient {
   }
 }
 
+export class Preview extends HeyApiClient {
+  /**
+   * Rebuild a preview part.
+   */
+  public rebuild<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      messageID: string
+      partID: string
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "path", key: "messageID" },
+            { in: "path", key: "partID" },
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<PartPreviewRebuildResponses, PartPreviewRebuildErrors, ThrowOnError>({
+      url: "/session/{sessionID}/message/{messageID}/part/{partID}/preview/rebuild",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Restart a preview part.
+   */
+  public restart<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      messageID: string
+      partID: string
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "path", key: "messageID" },
+            { in: "path", key: "partID" },
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<PartPreviewRestartResponses, PartPreviewRestartErrors, ThrowOnError>({
+      url: "/session/{sessionID}/message/{messageID}/part/{partID}/preview/restart",
+      ...options,
+      ...params,
+    })
+  }
+}
+
 export class Part extends HeyApiClient {
   /**
    * Delete a part from a message.
@@ -4325,6 +4399,11 @@ export class Part extends HeyApiClient {
         ...params.headers,
       },
     })
+  }
+
+  private _preview?: Preview
+  get preview(): Preview {
+    return (this._preview ??= new Preview({ client: this.client }))
   }
 }
 

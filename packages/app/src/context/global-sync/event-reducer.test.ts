@@ -34,6 +34,38 @@ const textPart = (id: string, sessionID: string, messageID: string) =>
     text: id,
   }) as Part
 
+type PreviewPartForReducerTest = {
+  id: string
+  sessionID: string
+  messageID: string
+  type: "preview"
+  runID: string
+  status: "building" | "ready"
+  action: "auto"
+  projectRoot: string
+  url?: string
+  time: { created: number; updated: number }
+}
+
+const previewPart = (input: { id: string; sessionID: string; messageID: string; status: "building" | "ready"; url?: string }): PreviewPartForReducerTest => ({
+  id: input.id,
+  sessionID: input.sessionID,
+  messageID: input.messageID,
+  type: "preview",
+  runID: "run_1",
+  status: input.status,
+  action: "auto",
+  projectRoot: "/tmp",
+  url: input.url,
+  time: { created: 1, updated: 1 },
+})
+
+const partUpdated = (part: Part | PreviewPartForReducerTest) =>
+  ({
+    type: "message.part.updated",
+    properties: { part },
+  }) as { type: string; properties: { part: Part } }
+
 const permissionRequest = (id: string, sessionID: string, title = id) =>
   ({
     id,
@@ -441,6 +473,77 @@ describe("applyDirectoryEvent", () => {
       directory: "/tmp",
       loadLsp() {},
     })
+
+    expect(store.part[messageID]).toBeUndefined()
+  })
+
+  test("upserts preview parts without duplicating updates", () => {
+    const sessionID = "ses_1"
+    const messageID = "msg_1"
+    const [store, setStore] = createStore(baseState())
+
+    applyDirectoryEvent({
+      event: partUpdated(previewPart({ id: "prt_preview", sessionID, messageID, status: "building" })),
+      store,
+      setStore,
+      push() {},
+      directory: "/tmp",
+      loadLsp() {},
+    })
+
+    expect(store.part[messageID]).toHaveLength(1)
+    expect(store.part[messageID]?.[0]).toMatchObject({ type: "preview", status: "building" })
+
+    applyDirectoryEvent({
+      event: partUpdated(
+        previewPart({
+          id: "prt_preview",
+          sessionID,
+          messageID,
+          status: "ready",
+          url: "http://localhost:3000",
+        }),
+      ),
+      store,
+      setStore,
+      push() {},
+      directory: "/tmp",
+      loadLsp() {},
+    })
+
+    expect(store.part[messageID]).toHaveLength(1)
+    expect(store.part[messageID]?.[0]).toMatchObject({
+      type: "preview",
+      status: "ready",
+      url: "http://localhost:3000",
+    })
+  })
+
+  test("skips patch and step parts", () => {
+    const sessionID = "ses_1"
+    const messageID = "msg_1"
+    const [store, setStore] = createStore(baseState())
+
+    for (const type of ["patch", "step-start", "step-finish"] as const) {
+      applyDirectoryEvent({
+        event: {
+          type: "message.part.updated",
+          properties: {
+            part: {
+              id: `prt_${type}`,
+              sessionID,
+              messageID,
+              type,
+            } as Part,
+          },
+        },
+        store,
+        setStore,
+        push() {},
+        directory: "/tmp",
+        loadLsp() {},
+      })
+    }
 
     expect(store.part[messageID]).toBeUndefined()
   })

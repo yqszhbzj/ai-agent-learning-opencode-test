@@ -3,6 +3,7 @@ import { Agent } from "@/agent/agent"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { Command } from "@/command"
+import { AutoPreview } from "@/auto-preview/manager"
 import { Permission } from "@/permission"
 import { SessionShare } from "@/share/session"
 import { Session } from "@/session/session"
@@ -36,6 +37,7 @@ import {
   UpdatePayload,
 } from "../groups/session"
 import { PermissionNotFoundError } from "../errors"
+import * as ApiError from "../errors"
 import * as SessionError from "./session-errors"
 
 const tryParseJson = (text: string) =>
@@ -47,6 +49,7 @@ const tryParseJson = (text: string) =>
 export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", (handlers) =>
   Effect.gen(function* () {
     const session = yield* Session.Service
+    const autoPreview = yield* AutoPreview.Service
     const shareSvc = yield* SessionShare.Service
     const promptSvc = yield* SessionPrompt.Service
     const revertSvc = yield* SessionRevert.Service
@@ -408,6 +411,38 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       return yield* session.updatePart(payload)
     })
 
+    const requirePreviewPart = Effect.fn("SessionHttpApi.requirePreviewPart")(function* (ctx: {
+      params: { sessionID: SessionID; messageID: MessageID; partID: PartID }
+    }) {
+      yield* requireSession(ctx.params.sessionID)
+      const part = yield* session.getPart(ctx.params)
+      if (!part) return yield* ApiError.notFound(`Part not found: ${ctx.params.partID}`)
+      if (part.type !== "preview") return yield* new HttpApiError.BadRequest({})
+      return part
+    })
+
+    const rebuildPreviewPart = Effect.fn("SessionHttpApi.rebuildPreviewPart")(function* (ctx: {
+      params: { sessionID: SessionID; messageID: MessageID; partID: PartID }
+    }) {
+      yield* requirePreviewPart(ctx)
+      yield* autoPreview.rebuild(ctx.params).pipe(
+        Effect.catchCause((cause) => Effect.logError("auto-preview rebuild failed", { params: ctx.params, cause })),
+        Effect.forkIn(scope, { startImmediately: true }),
+      )
+      return HttpApiSchema.NoContent.make()
+    })
+
+    const restartPreviewPart = Effect.fn("SessionHttpApi.restartPreviewPart")(function* (ctx: {
+      params: { sessionID: SessionID; messageID: MessageID; partID: PartID }
+    }) {
+      yield* requirePreviewPart(ctx)
+      yield* autoPreview.restart(ctx.params).pipe(
+        Effect.catchCause((cause) => Effect.logError("auto-preview restart failed", { params: ctx.params, cause })),
+        Effect.forkIn(scope, { startImmediately: true }),
+      )
+      return HttpApiSchema.NoContent.make()
+    })
+
     return handlers
       .handle("list", list)
       .handle("status", status)
@@ -436,5 +471,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       .handle("deleteMessage", deleteMessage)
       .handle("deletePart", deletePart)
       .handle("updatePart", updatePart)
+      .handle("rebuildPreviewPart", rebuildPreviewPart)
+      .handle("restartPreviewPart", restartPreviewPart)
   }),
 )

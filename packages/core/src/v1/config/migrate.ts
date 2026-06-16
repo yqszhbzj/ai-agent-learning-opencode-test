@@ -40,6 +40,7 @@ export function migrate(info: typeof ConfigV1.Info.Type) {
     model: info.model,
     default_agent: info.default_agent,
     autoupdate: info.autoupdate,
+    auto_preview: info.auto_preview,
     share: info.share ?? (info.autoshare ? "auto" : undefined),
     enterprise: info.enterprise,
     username: info.username,

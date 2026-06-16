@@ -587,6 +587,42 @@ export type PatchPart = {
   files: Array<string>
 }
 
+export type PreviewPart = {
+  id: string
+  sessionID: string
+  messageID: string
+  type: "preview"
+  runID: string
+  status:
+    | "detecting"
+    | "building"
+    | "starting"
+    | "ready"
+    | "needs_config"
+    | "build_failed"
+    | "preview_failed"
+    | "superseded"
+  action?: "auto" | "rebuild" | "restart"
+  projectRoot: string
+  buildCommand?: string
+  previewCommand?: string
+  url?: string
+  logs?: {
+    build?: string
+    preview?: string
+  }
+  error?: {
+    message: string
+    exitCode?: number
+  }
+  configSnippet?: string
+  time: {
+    created: number
+    updated: number
+    completed?: number
+  }
+}
+
 export type AgentPart = {
   id: string
   sessionID: string
@@ -632,6 +668,7 @@ export type Part =
   | StepFinishPart
   | SnapshotPart
   | PatchPart
+  | PreviewPart
   | AgentPart
   | RetryPart
   | CompactionPart
@@ -1945,6 +1982,13 @@ export type Config = {
    * Automatically update to the latest version. Set to true to auto-update, false to disable, or 'notify' to show update notifications
    */
   autoupdate?: boolean | "notify"
+  auto_preview?: {
+    enabled?: boolean
+    root?: string
+    build?: string
+    preview?: string
+    url?: string
+  }
   disabled_providers?: Array<string>
   enabled_providers?: Array<string>
   model?: string
@@ -8618,6 +8662,78 @@ export type PartUpdateResponses = {
 }
 
 export type PartUpdateResponse = PartUpdateResponses[keyof PartUpdateResponses]
+
+export type PartPreviewRebuildData = {
+  body?: never
+  path: {
+    sessionID: string
+    messageID: string
+    partID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/session/{sessionID}/message/{messageID}/part/{partID}/preview/rebuild"
+}
+
+export type PartPreviewRebuildErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type PartPreviewRebuildError = PartPreviewRebuildErrors[keyof PartPreviewRebuildErrors]
+
+export type PartPreviewRebuildResponses = {
+  /**
+   * Preview rebuild accepted
+   */
+  204: void
+}
+
+export type PartPreviewRebuildResponse = PartPreviewRebuildResponses[keyof PartPreviewRebuildResponses]
+
+export type PartPreviewRestartData = {
+  body?: never
+  path: {
+    sessionID: string
+    messageID: string
+    partID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/session/{sessionID}/message/{messageID}/part/{partID}/preview/restart"
+}
+
+export type PartPreviewRestartErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type PartPreviewRestartError = PartPreviewRestartErrors[keyof PartPreviewRestartErrors]
+
+export type PartPreviewRestartResponses = {
+  /**
+   * Preview restart accepted
+   */
+  204: void
+}
+
+export type PartPreviewRestartResponse = PartPreviewRestartResponses[keyof PartPreviewRestartResponses]
 
 export type SyncStartData = {
   body?: never

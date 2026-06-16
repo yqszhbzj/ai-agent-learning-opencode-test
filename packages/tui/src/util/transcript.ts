@@ -20,8 +20,26 @@ export type SessionInfo = {
 
 export type MessageWithParts = {
   info: UserMessage | AssistantMessage
-  parts: Part[]
+  parts: TranscriptPart[]
 }
+
+export type PreviewPart = {
+  id: string
+  sessionID: string
+  messageID: string
+  type: "preview"
+  status?: "detecting" | "building" | "starting" | "ready" | "build_failed" | "preview_failed" | "needs_config" | "superseded"
+  target?: "web" | "desktop"
+  projectRoot?: string
+  buildCommand?: string
+  previewCommand?: string
+  url?: string
+  logs?: { build?: string; preview?: string }
+  error?: { message: string; exitCode?: number }
+  configSnippet?: string
+}
+
+type TranscriptPart = Part | PreviewPart
 
 export function formatTranscript(
   session: SessionInfo,
@@ -45,7 +63,7 @@ export function formatTranscript(
 
 export function formatMessage(
   msg: UserMessage | AssistantMessage,
-  parts: Part[],
+  parts: TranscriptPart[],
   options: TranscriptOptions,
   providers?: Provider[] | ReadonlyMap<string, Provider>,
 ): string {
@@ -81,7 +99,7 @@ export function formatAssistantHeader(
   return `## Assistant (${Locale.titlecase(msg.agent)} · ${modelName}${duration ? ` · ${duration}` : ""})\n\n`
 }
 
-export function formatPart(part: Part, options: TranscriptOptions): string {
+export function formatPart(part: TranscriptPart, options: TranscriptOptions): string {
   if (part.type === "text" && !part.synthetic) {
     return `${part.text}\n\n`
   }
@@ -108,5 +126,28 @@ export function formatPart(part: Part, options: TranscriptOptions): string {
     return result
   }
 
+  if (part.type === "preview") {
+    return `**Auto Preview:** ${formatPreviewPart(part as PreviewPart)}\n\n`
+  }
+
   return ""
+}
+
+export function formatPreviewPart(part: PreviewPart) {
+  const target = part.target === "desktop" ? "Desktop" : "Web"
+  const errorMessage = part.error?.message
+  const exitCode = part.error?.exitCode
+  const configDetail = errorMessage ?? part.projectRoot ?? part.configSnippet
+  if (part.status === "ready") return `Build passed · Preview ready in ${target} UI`
+  if (part.status === "build_failed") {
+    const details = [exitCode === undefined ? undefined : `exit code ${exitCode}`, errorMessage].filter(Boolean)
+    return `Build failed${details.length ? ` · ${details.join(" · ")}` : ""}`
+  }
+  if (part.status === "preview_failed") return `Preview failed${errorMessage ? ` · ${errorMessage}` : ""}`
+  if (part.status === "needs_config") return `Needs configuration${configDetail ? ` · ${configDetail}` : ""}`
+  if (part.status === "detecting") return "Detecting preview configuration"
+  if (part.status === "building") return "Building preview"
+  if (part.status === "starting") return "Starting preview"
+  if (part.status === "superseded") return "Superseded by a newer preview"
+  return "Preview status unavailable"
 }

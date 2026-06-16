@@ -43,6 +43,27 @@ export class Info extends Schema.Class<Info>("Config.Info")({
     .annotate({
       description: "Automatically update or notify when a new version is available",
     }),
+  auto_preview: Schema.Struct({
+    enabled: Schema.Boolean.pipe(Schema.optional).annotate({
+      description: "Enable automatic build and preview after assistant code changes. Defaults to true.",
+    }),
+    root: Schema.String.pipe(Schema.optional).annotate({
+      description: "Project root to build and preview, relative to the workspace root when not absolute.",
+    }),
+    build: Schema.String.pipe(Schema.optional).annotate({
+      description: "Explicit build command for auto preview, for example bun run build.",
+    }),
+    preview: Schema.String.pipe(Schema.optional).annotate({
+      description: "Explicit preview command for auto preview, for example bun run preview.",
+    }),
+    url: Schema.String.pipe(Schema.optional).annotate({
+      description: "Preview URL to embed when it cannot be inferred from process output.",
+    }),
+  })
+    .pipe(Schema.optional)
+    .annotate({
+      description: "Automatically build and preview supported projects after assistant code changes",
+    }),
   share: Schema.Literals(["manual", "auto", "disabled"]).pipe(Schema.optional).annotate({
     description: "Control whether sessions may be shared manually, automatically, or not at all",
   }),

@@ -1,0 +1,144 @@
+[data-component="preview-part"] {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-weak-base);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--background-base) 94%, transparent);
+  color: var(--text-base);
+
+  &[data-status="build_failed"],
+  &[data-status="preview_failed"],
+  &[data-status="needs_config"] {
+    border-color: color-mix(in srgb, var(--color-warning) 34%, var(--border-weak-base));
+  }
+
+  [data-slot="preview-header"] {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  [data-slot="preview-heading"] {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  [data-slot="preview-title"] {
+    color: var(--text-strong);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-large);
+  }
+
+  [data-slot="preview-description"] {
+    color: var(--text-weak);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-normal);
+  }
+
+  [data-slot="preview-actions"] {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  [data-slot="preview-open"] {
+    color: var(--text-interactive-base);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-normal);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  [data-slot="preview-meta"] {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  [data-slot="preview-meta-row"] {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  [data-slot="preview-meta-label"] {
+    flex: 0 0 auto;
+    color: var(--text-weak);
+    font-size: var(--font-size-small);
+  }
+
+  [data-slot="preview-meta-value"] {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-base);
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-small);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  [data-slot="preview-frame"] {
+    width: 100%;
+    min-height: 360px;
+    border: 1px solid var(--border-weak-base);
+    border-radius: var(--radius-sm);
+    background: white;
+  }
+
+  [data-slot="preview-empty"],
+  [data-slot="preview-error"] {
+    color: var(--text-base);
+    font-family: var(--font-family-sans);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-normal);
+  }
+
+  [data-slot="preview-error"] {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--text-danger, var(--text-base));
+  }
+
+  [data-slot="preview-exit-code"] {
+    color: var(--text-weak);
+  }
+
+  [data-slot="preview-config"],
+  [data-slot="preview-log"] {
+    margin: 0;
+    max-height: 220px;
+    overflow: auto;
+    padding: 8px;
+    border-radius: var(--radius-sm);
+    background: var(--background-panel);
+    color: var(--text-base);
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-normal);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  [data-slot="preview-logs"] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}

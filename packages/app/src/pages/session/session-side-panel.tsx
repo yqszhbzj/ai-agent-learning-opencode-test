@@ -3,6 +3,12 @@ import { createStore } from "solid-js/store"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Tabs } from "@opencode-ai/ui/tabs"
 import { IconButton } from "@opencode-ai/ui/icon-button"
+import {
+  PREVIEW_IFRAME_LOADING,
+  PREVIEW_IFRAME_REFERRER_POLICY,
+  PREVIEW_IFRAME_SANDBOX,
+  PREVIEW_IFRAME_TITLE,
+} from "@opencode-ai/ui/preview-part"
 import { TooltipKeybind } from "@opencode-ai/ui/tooltip"
 import { ResizeHandle } from "@opencode-ai/ui/resize-handle"
 import { Mark } from "@opencode-ai/ui/logo"
@@ -24,6 +30,7 @@ import { useSettings } from "@/context/settings"
 import { useSync } from "@/context/sync"
 import { createFileTabListSync } from "@/pages/session/file-tab-scroll"
 import { FileTabContent } from "@/pages/session/file-tabs"
+import type { SessionPreview } from "@/pages/session/preview-tab"
 import {
   createOpenSessionFileTab,
   createSessionTabs,
@@ -51,6 +58,7 @@ export function SessionSidePanel(props: {
   activeDiff?: string
   focusReviewDiff: (path: string) => void
   reviewSnap: boolean
+  preview: () => SessionPreview | undefined
   size: Sizing
 }) {
   const layout = useLayout()
@@ -79,6 +87,7 @@ export function SessionSidePanel(props: {
   )
   const open = createMemo(() => reviewOpen() || fileOpen())
   const reviewTab = createMemo(() => isDesktop())
+  const hasPreview = createMemo(() => !!props.preview())
   const panelWidth = createMemo(() => {
     if (!open()) return "0px"
     if (reviewOpen()) return "auto"
@@ -153,6 +162,8 @@ export function SessionSidePanel(props: {
     normalizeTab,
     review: reviewTab,
     hasReview: props.canReview,
+    preview: reviewTab,
+    hasPreview,
   })
   const contextOpen = tabState.contextOpen
   const openedTabs = tabState.openedTabs
@@ -275,6 +286,13 @@ export function SessionSidePanel(props: {
                             </div>
                           </Tabs.Trigger>
                         </Show>
+                        <Show when={reviewTab()}>
+                          <Tabs.Trigger value="preview" disabled={!hasPreview()}>
+                            <div class="flex items-center gap-1.5">
+                              <div>预览</div>
+                            </div>
+                          </Tabs.Trigger>
+                        </Show>
                         <Show when={contextOpen()}>
                           <Tabs.Trigger
                             value="context"
@@ -332,6 +350,25 @@ export function SessionSidePanel(props: {
                     <Show when={reviewTab() && props.canReview()}>
                       <Tabs.Content value="review" class="flex flex-col h-full overflow-hidden contain-strict">
                         <Show when={reviewOpen() && activeTab() === "review"}>{props.reviewPanel()}</Show>
+                      </Tabs.Content>
+                    </Show>
+
+                    <Show when={reviewTab()}>
+                      <Tabs.Content value="preview" class="flex flex-col h-full overflow-hidden contain-strict">
+                        <Show when={activeTab() === "preview" && props.preview()} keyed>
+                          {(preview) => (
+                            <iframe
+                              class="size-full border-0 bg-background-base"
+                              data-slot="session-preview-frame"
+                              data-preview-id={preview.id}
+                              title={PREVIEW_IFRAME_TITLE}
+                              sandbox={PREVIEW_IFRAME_SANDBOX}
+                              referrerPolicy={PREVIEW_IFRAME_REFERRER_POLICY}
+                              loading={PREVIEW_IFRAME_LOADING}
+                              src={preview.url}
+                            />
+                          )}
+                        </Show>
                       </Tabs.Content>
                     </Show>
 

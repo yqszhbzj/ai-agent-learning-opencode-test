@@ -939,6 +939,105 @@ describe("session HttpApi", () => {
   )
 
   it.instance(
+    "serves preview rebuild and restart part mutation routes without waiting for manager completion",
+    () =>
+      Effect.gen(function* () {
+        const test = yield* TestInstance
+        yield* Effect.promise(() =>
+          Bun.write(
+            path.join(test.directory, "package.json"),
+            JSON.stringify({ scripts: { build: "bun -e \"setTimeout(() => {}, 5000)\"", preview: "true" } }),
+          ),
+        )
+        const headers = { "x-opencode-directory": test.directory }
+        const session = yield* createSession({ title: "preview" })
+        const message = yield* createTextMessage(session.id, "preview")
+        const preview = yield* Session.use.updatePart({
+          id: PartID.ascending(),
+          sessionID: session.id,
+          messageID: message.info.id,
+          type: "preview",
+          runID: "run_httpapi_preview",
+          status: "ready",
+          action: "auto",
+          projectRoot: test.directory,
+          url: "http://localhost:4173",
+          time: { created: Date.now(), updated: Date.now(), completed: Date.now() },
+        })
+        const params = {
+          sessionID: session.id,
+          messageID: message.info.id,
+          partID: preview.id,
+        }
+        const requestQuickly = (route: string) =>
+          request(route, { method: "POST", headers }).pipe(
+            Effect.map((response) => response.status),
+            Effect.timeoutOrElse({ duration: "1 second", orElse: () => Effect.succeed("timeout" as const) }),
+          )
+
+        const rebuild = yield* requestQuickly(pathFor(SessionPaths.rebuildPreviewPart, params))
+        const restart = yield* requestQuickly(pathFor(SessionPaths.restartPreviewPart, params))
+
+        expect(rebuild).toBe(204)
+        expect(restart).toBe(204)
+      }),
+    { git: true, config: { formatter: false, lsp: false, auto_preview: { url: "http://localhost:4173" } } },
+  )
+
+  it.instance(
+    "rejects invalid preview rebuild and restart part mutation routes",
+    () =>
+      Effect.gen(function* () {
+        const test = yield* TestInstance
+        const headers = { "x-opencode-directory": test.directory }
+        const session = yield* createSession({ title: "invalid preview" })
+        const message = yield* createTextMessage(session.id, "not preview")
+        const missingPartID = PartID.ascending()
+        const missingParams = {
+          sessionID: session.id,
+          messageID: message.info.id,
+          partID: missingPartID,
+        }
+        const textParams = {
+          sessionID: session.id,
+          messageID: message.info.id,
+          partID: message.part.id,
+        }
+        const missingPartBody = {
+          name: "NotFoundError",
+          data: { message: `Part not found: ${missingPartID}` },
+        }
+
+        const rebuildMissing = yield* request(pathFor(SessionPaths.rebuildPreviewPart, missingParams), {
+          method: "POST",
+          headers,
+        })
+        expect(rebuildMissing.status).toBe(404)
+        expect(yield* responseJson(rebuildMissing)).toEqual(missingPartBody)
+
+        const restartMissing = yield* request(pathFor(SessionPaths.restartPreviewPart, missingParams), {
+          method: "POST",
+          headers,
+        })
+        expect(restartMissing.status).toBe(404)
+        expect(yield* responseJson(restartMissing)).toEqual(missingPartBody)
+
+        const rebuildText = yield* request(pathFor(SessionPaths.rebuildPreviewPart, textParams), {
+          method: "POST",
+          headers,
+        })
+        expect(rebuildText.status).toBe(400)
+
+        const restartText = yield* request(pathFor(SessionPaths.restartPreviewPart, textParams), {
+          method: "POST",
+          headers,
+        })
+        expect(restartText.status).toBe(400)
+      }),
+    { git: true, config: { formatter: false, lsp: false } },
+  )
+
+  it.instance(
     "rejects part updates whose path and body ids disagree",
     () =>
       Effect.gen(function* () {

@@ -93,6 +93,48 @@ export const PatchPart = Schema.Struct({
 }).annotate({ identifier: "PatchPart" })
 export type PatchPart = Types.DeepMutable<Schema.Schema.Type<typeof PatchPart>>
 
+export const PreviewPartStatus = Schema.Literals([
+  "detecting",
+  "building",
+  "starting",
+  "ready",
+  "needs_config",
+  "build_failed",
+  "preview_failed",
+  "superseded",
+])
+
+export const PreviewPart = Schema.Struct({
+  ...partBase,
+  type: Schema.Literal("preview"),
+  runID: Schema.String,
+  status: PreviewPartStatus,
+  action: Schema.optional(Schema.Literals(["auto", "rebuild", "restart"])),
+  projectRoot: Schema.String,
+  buildCommand: Schema.optional(Schema.String),
+  previewCommand: Schema.optional(Schema.String),
+  url: Schema.optional(Schema.String),
+  logs: Schema.optional(
+    Schema.Struct({
+      build: Schema.optional(Schema.String),
+      preview: Schema.optional(Schema.String),
+    }),
+  ),
+  error: Schema.optional(
+    Schema.Struct({
+      message: Schema.String,
+      exitCode: Schema.optional(NonNegativeInt),
+    }),
+  ),
+  configSnippet: Schema.optional(Schema.String),
+  time: Schema.Struct({
+    created: NonNegativeInt,
+    updated: NonNegativeInt,
+    completed: Schema.optional(NonNegativeInt),
+  }),
+}).annotate({ identifier: "PreviewPart" })
+export type PreviewPart = Types.DeepMutable<Schema.Schema.Type<typeof PreviewPart>>
+
 export const TextPart = Schema.Struct({
   ...partBase,
   type: Schema.Literal("text"),
@@ -366,6 +408,7 @@ export const Part = Schema.Union([
   StepFinishPart,
   SnapshotPart,
   PatchPart,
+  PreviewPart,
   AgentPart,
   RetryPart,
   CompactionPart,
@@ -380,6 +423,7 @@ export type Part =
   | StepFinishPart
   | SnapshotPart
   | PatchPart
+  | PreviewPart
   | AgentPart
   | RetryPart
   | CompactionPart
